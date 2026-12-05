@@ -325,6 +325,10 @@ export abstract class ModerationComponent extends BotComponent {
     // Check if the moderation is currently applied in Discord (role present, ban in place, etc.)
     abstract is_moderation_applied_in_discord(moderation: basic_moderation_with_user): Promise<boolean>;
 
+    // Runs before a moderator-issued moderation is notified, applied, or recorded. Throw ModerationDeniedError to
+    // reject it with a message for the moderator.
+    async verify_moderation(_issuer: Discord.GuildMember, _basic_moderation_info: basic_moderation) {}
+
     // Apply revoke action to Discord without an existing moderation entry.
     // Must be overridden in subclasses that use allow_no_entry mode.
     async apply_revoke_to_discord(_member: Discord.GuildMember): Promise<void> {
@@ -756,6 +760,7 @@ export abstract class ModerationComponent extends BotComponent {
         try {
             const target = await this.wheatley.try_fetch_guild_member(user);
             const issuer = unwrap(await this.wheatley.try_fetch_guild_member(command.user));
+            await this.verify_moderation(issuer, basic_moderation_info);
             if (target && target.roles.highest.position >= issuer.roles.highest.position) {
                 if (
                     command.user.id == user.id &&
@@ -859,6 +864,7 @@ export abstract class ModerationComponent extends BotComponent {
     ) {
         try {
             const issuer = unwrap(await this.wheatley.try_fetch_guild_member(command.user));
+            await this.verify_moderation(issuer, basic_moderation_info);
             const notification_failures: string[] = [];
             for (const user of users) {
                 const target = await this.wheatley.try_fetch_guild_member(user);

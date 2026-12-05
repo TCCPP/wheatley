@@ -49,7 +49,9 @@ function setup(type: moderation_type = "rolepersist") {
                 members: { fetch: vi.fn().mockResolvedValue(issuer) },
                 roles: {
                     everyone: { permissions: new Discord.PermissionsBitField() },
-                    cache: new Discord.Collection([["9000000000", { permissions: new Discord.PermissionsBitField() }]]),
+                    cache: new Discord.Collection([
+                        ["9000000000", { position: 1, permissions: new Discord.PermissionsBitField() }],
+                    ]),
                 },
                 channels: { cache: new Discord.Collection() },
             },

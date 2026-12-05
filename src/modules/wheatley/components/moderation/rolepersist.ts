@@ -4,6 +4,7 @@ import * as Discord from "discord.js";
 import * as mongo from "mongodb";
 
 import { capitalize } from "../../../../utils/strings.js";
+import { unwrap } from "../../../../utils/misc.js";
 import { M } from "../../../../utils/debugging-and-logging.js";
 import { role_map } from "../../../../role-map.js";
 import { wheatley_roles } from "../../roles.js";
@@ -14,7 +15,7 @@ import {
     TextBasedCommandBuilder,
 } from "../../../../command-abstractions/text-based-command-builder.js";
 import { TextBasedCommand } from "../../../../command-abstractions/text-based-command.js";
-import { moderation_entry, basic_moderation_with_user } from "./schemata.js";
+import { moderation_entry, basic_moderation, basic_moderation_with_user } from "./schemata.js";
 import { send_long_response_markdown_aware } from "../../../../utils/discord.js";
 
 export default class Rolepersist extends ModerationComponent {
@@ -192,6 +193,17 @@ export default class Rolepersist extends ModerationComponent {
         );
     }
 
+    override async verify_moderation(issuer: Discord.GuildMember, basic_moderation_info: basic_moderation) {
+        assert(basic_moderation_info.type === "rolepersist");
+        const role = unwrap(this.wheatley.guild.roles.cache.get(basic_moderation_info.role));
+        if (role.position >= issuer.roles.highest.position) {
+            throw new ModerationDeniedError("Cannot persist a role at or above your highest role");
+        }
+        if (!this.is_persistable(role)) {
+            throw new ModerationDeniedError("Cannot persist roles with permissions beyond the everyone role");
+        }
+    }
+
     async apply_moderation(entry: moderation_entry) {
         assert(entry.type == this.type);
         M.info(`Applying rolepersist to ${entry.user_name}`);
@@ -201,14 +213,6 @@ export default class Rolepersist extends ModerationComponent {
         // for a role that no longer exists
         if (entry.role === "") {
             return;
-        }
-        const role = this.wheatley.guild.roles.cache.get(entry.role);
-        if (!role) {
-            this.wheatley.critical_error("Unknown role in rolepersist apply_moderation");
-            return;
-        }
-        if (!this.is_persistable(role)) {
-            throw new ModerationDeniedError("Cannot persist roles with permissions beyond the everyone role");
         }
         const member = await this.wheatley.try_fetch_guild_member(entry.user);
         if (member) {
