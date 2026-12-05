@@ -70,7 +70,7 @@ const query_variation_cases: WikiTestCase[] = [
     { query: "How to Learn C++ Programmin", title: "How to Learn C++ Programming" },
     { query: "How to Learn C Programmin", title: "How to Learn C Programming" },
     { query: "How to Learn C++ Programm", title: "How to Learn C++ Programming" },
-    { query: "How to Format Code on Discor", title: "How to Format Code on Discord" },
+    { query: "Why Should I Format My Cod", title: "Why Should I Format My Code, and How Do I Do It?" },
     { query: "address san", title: "Address Sanitizer" },
     { query: "undefined", title: "Undefined Behavior" },
     { query: "sanitizer", title: "Address Sanitizer" },
