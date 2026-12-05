@@ -25,6 +25,10 @@ export default class Kick extends ModerationComponent {
         return true;
     }
 
+    override get requires_early_notify() {
+        return true;
+    }
+
     get past_participle() {
         return "kicked";
     }

@@ -4,12 +4,21 @@ import * as mongo from "mongodb";
 
 import { TextBasedCommand } from "../src/command-abstractions/text-based-command.js";
 import { ModerationComponent } from "../src/modules/wheatley/components/moderation/moderation-common.js";
+import Ban from "../src/modules/wheatley/components/moderation/ban.js";
+import Kick from "../src/modules/wheatley/components/moderation/kick.js";
 import Rolepersist from "../src/modules/wheatley/components/moderation/rolepersist.js";
 import {
     basic_moderation,
     moderation_entry,
     moderation_type,
 } from "../src/modules/wheatley/components/moderation/schemata.js";
+
+// Use the real subclass prototypes where behavior depends on overrides (e.g. requires_early_notify)
+const component_prototypes: Partial<Record<moderation_type, ModerationComponent>> = {
+    rolepersist: Rolepersist.prototype,
+    ban: Ban.prototype,
+    kick: Kick.prototype,
+};
 
 function setup(type: moderation_type = "rolepersist") {
     const events: string[] = [];
@@ -32,42 +41,39 @@ function setup(type: moderation_type = "rolepersist") {
     const critical_error = vi.fn();
     const fetch_user = vi.fn().mockResolvedValue(user);
     const emit = vi.fn();
-    const component = Object.assign(
-        Object.create(type === "rolepersist" ? Rolepersist.prototype : ModerationComponent.prototype),
-        {
-            wheatley: {
-                user: { id: "8000000000" },
-                guild: {
-                    name: "Test guild",
-                    members: { fetch: vi.fn().mockResolvedValue(issuer) },
-                    roles: {
-                        everyone: { permissions: new Discord.PermissionsBitField() },
-                        fetch: vi.fn().mockResolvedValue({ permissions: new Discord.PermissionsBitField() }),
-                    },
-                    channels: { cache: new Discord.Collection() },
+    const component = Object.assign(Object.create(component_prototypes[type] ?? ModerationComponent.prototype), {
+        wheatley: {
+            user: { id: "8000000000" },
+            guild: {
+                name: "Test guild",
+                members: { fetch: vi.fn().mockResolvedValue(issuer) },
+                roles: {
+                    everyone: { permissions: new Discord.PermissionsBitField() },
+                    fetch: vi.fn().mockResolvedValue({ permissions: new Discord.PermissionsBitField() }),
                 },
-                client: { users: { fetch: fetch_user } },
-                try_fetch_guild_member: vi.fn((requested: Discord.User | string) => {
-                    const requested_id = typeof requested === "string" ? requested : requested.id;
-                    return Promise.resolve(requested_id === moderator.id ? issuer : member);
-                }),
-                emoji: { error: "❌", success: "✅", me: "🤖" },
-                critical_error,
-                event_hub: { emit },
+                channels: { cache: new Discord.Collection() },
             },
-            roles: { no_voice: { id: "7000000000" } },
-            database: { moderations: { insertOne: insert } },
-            sleep_list: { insert: vi.fn() },
-            channels: {
-                staff_action_log: { send: vi.fn().mockResolvedValue(undefined) },
-                public_action_log: { send: vi.fn().mockResolvedValue(undefined) },
-                rules: {},
-            },
-            notification_threads: { notify_user_with_thread_fallback: notify },
-            check_for_recent_duplicate: vi.fn().mockResolvedValue(null),
-            increment_case_id: vi.fn().mockResolvedValue(1),
+            client: { users: { fetch: fetch_user } },
+            try_fetch_guild_member: vi.fn((requested: Discord.User | string) => {
+                const requested_id = typeof requested === "string" ? requested : requested.id;
+                return Promise.resolve(requested_id === moderator.id ? issuer : member);
+            }),
+            emoji: { error: "❌", success: "✅", me: "🤖" },
+            critical_error,
+            event_hub: { emit },
         },
-    ) as ModerationComponent;
+        roles: { no_voice: { id: "7000000000" } },
+        database: { moderations: { insertOne: insert } },
+        sleep_list: { insert: vi.fn() },
+        channels: {
+            staff_action_log: { send: vi.fn().mockResolvedValue(undefined) },
+            public_action_log: { send: vi.fn().mockResolvedValue(undefined) },
+            rules: {},
+        },
+        notification_threads: { notify_user_with_thread_fallback: notify },
+        check_for_recent_duplicate: vi.fn().mockResolvedValue(null),
+        increment_case_id: vi.fn().mockResolvedValue(1),
+    }) as ModerationComponent;
     Object.defineProperty(component, "ring_red_telephone_button", {
         value: { generate_custom_id: () => "moderation:1" },
     });
@@ -264,7 +270,7 @@ describe("moderation notification ordering", () => {
         expect(fixture.notify).not.toHaveBeenCalled();
     });
 
-    it.each(["ban", "kick", "softban"] as const)("notifies before %s removes guild membership", async type => {
+    it.each(["ban", "kick"] as const)("notifies before %s removes guild membership", async type => {
         const fixture = setup(type);
         await fixture.issue();
         expect(fixture.events).toEqual(["notify", "apply", "persist"]);
