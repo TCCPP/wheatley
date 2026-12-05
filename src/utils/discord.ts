@@ -81,6 +81,10 @@ export function textchannelify(x: Discord.Channel): Discord.TextBasedChannel {
     return x;
 }
 
+export function try_get_tag(channel: Discord.ForumChannel, name: string) {
+    return channel.availableTags.find(tag => tag.name == name);
+}
+
 export function get_tag(channel: Discord.ForumChannel, name: string) {
     const candidates = channel.availableTags.filter(tag => tag.name == name);
     assert(

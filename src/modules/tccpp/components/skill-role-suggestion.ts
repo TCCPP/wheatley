@@ -3,7 +3,7 @@ import * as Discord from "discord.js";
 import { strict as assert } from "assert";
 
 import { descending, unwrap } from "../../../utils/misc.js";
-import { departialize, get_tag } from "../../../utils/discord.js";
+import { departialize, get_tag, try_get_tag } from "../../../utils/discord.js";
 import { SelfClearingMap } from "../../../utils/containers.js";
 import { M } from "../../../utils/debugging-and-logging.js";
 import { colors, DAY, MINUTE } from "../../../common.js";
@@ -169,9 +169,9 @@ export default class SkillRoleSuggestion extends BotComponent {
             .filter(v => v[1] !== 0);
         const suggested_levels = sorted_filtered_counts.map(([k, _]) => k);
         const open_tag = get_tag(this.channels.skill_role_suggestions, "Open").id;
-        const role_tags = suggested_levels.map(
-            role => get_tag(this.channels.skill_role_suggestions, capitalize(role)).id,
-        );
+        const role_tags = suggested_levels
+            .map(role => try_get_tag(this.channels.skill_role_suggestions, capitalize(role))?.id)
+            .filter(tag => tag !== undefined);
         return {
             tags: [open_tag, ...role_tags],
             content: build_description(
