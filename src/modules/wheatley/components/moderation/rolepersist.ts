@@ -15,6 +15,7 @@ import {
 } from "../../../../command-abstractions/text-based-command-builder.js";
 import { TextBasedCommand } from "../../../../command-abstractions/text-based-command.js";
 import { moderation_entry, basic_moderation_with_user } from "./schemata.js";
+import { send_long_response_markdown_aware } from "../../../../utils/discord.js";
 
 export default class Rolepersist extends ModerationComponent {
     private roles = role_map(
@@ -169,6 +170,26 @@ export default class Rolepersist extends ModerationComponent {
                     ),
             );
         }
+
+        commands.add(
+            new TextBasedCommandBuilder("wlistpersistableroles", EarlyReplyMode.none)
+                .set_category("Admin utilities")
+                .set_permissions(Discord.PermissionFlagsBits.Administrator)
+                .set_description("List which roles can be persisted")
+                .set_handler(this.list_persistable_roles.bind(this)),
+        );
+    }
+
+    is_persistable(role: Discord.Role) {
+        const everyone = this.wheatley.guild.roles.everyone;
+        return (
+            everyone.permissions.has(role.permissions, false) &&
+            !this.wheatley.guild.channels.cache.some(
+                channel =>
+                    "permissionOverwrites" in channel &&
+                    !channel.permissionsFor(everyone, false).has(channel.permissionsFor(role, false), false),
+            )
+        );
     }
 
     async apply_moderation(entry: moderation_entry) {
@@ -181,20 +202,12 @@ export default class Rolepersist extends ModerationComponent {
         if (entry.role === "") {
             return;
         }
-        const role = await this.wheatley.guild.roles.fetch(entry.role, { force: true });
+        const role = this.wheatley.guild.roles.cache.get(entry.role);
         if (!role) {
             this.wheatley.critical_error("Unknown role in rolepersist apply_moderation");
             return;
         }
-        const everyone = this.wheatley.guild.roles.everyone;
-        if (
-            !everyone.permissions.has(role.permissions, false) ||
-            this.wheatley.guild.channels.cache.some(
-                channel =>
-                    "permissionOverwrites" in channel &&
-                    !channel.permissionsFor(everyone, false).has(channel.permissionsFor(role, false), false),
-            )
-        ) {
+        if (!this.is_persistable(role)) {
             throw new ModerationDeniedError("Cannot persist roles with permissions beyond the everyone role");
         }
         const member = await this.wheatley.try_fetch_guild_member(entry.user);
@@ -249,5 +262,18 @@ export default class Rolepersist extends ModerationComponent {
             return member.roles.cache.filter(role => role.id == moderation.role).size > 0;
         }
         return false;
+    }
+
+    async list_persistable_roles(command: TextBasedCommand) {
+        const [persistable, non_persistable] = this.wheatley.guild.roles.cache
+            .sorted((a, b) => b.position - a.position)
+            .partition(role => this.is_persistable(role));
+        await send_long_response_markdown_aware(
+            command,
+            [
+                `Persistable: ${persistable.map(role => `${role}`).join(", ")}`,
+                `Non-persistable: ${non_persistable.map(role => `${role}`).join(", ")}`,
+            ].join("\n"),
+        );
     }
 }

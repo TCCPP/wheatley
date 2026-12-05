@@ -13,7 +13,6 @@ function setup(everyone_permissions: bigint = 0n, role_permissions: bigint = 0n)
         members: { resolve: () => null },
         roles: {
             cache: role_cache,
-            fetch: vi.fn((id: string) => Promise.resolve(role_cache.get(id) ?? null)),
             resolve: (role: Discord.Role | string) => role_cache.get(typeof role === "string" ? role : role.id),
         },
         channels: { cache: new Discord.Collection<string, Discord.GuildBasedChannel>() },
@@ -86,6 +85,7 @@ function setup_command() {
     const issuer = { displayName: "Moderator", roles: { highest: { position: 10 } } };
     const insert = vi.fn();
     const reply = vi.fn().mockResolvedValue(undefined);
+    const notify_user = vi.fn().mockResolvedValue(true);
     Object.assign(fixture.member.roles, { highest: { position: 1 } });
     Object.assign(fixture.component, {
         wheatley: {
@@ -102,7 +102,7 @@ function setup_command() {
         },
         database: { moderations: { insertOne: insert } },
         check_for_recent_duplicate: vi.fn().mockResolvedValue(null),
-        notify_user: vi.fn().mockResolvedValue(true),
+        notify_user,
     });
     const command = {
         user: moderator,
@@ -114,7 +114,7 @@ function setup_command() {
         multi
             ? fixture.component.moderation_multi_issue_handler(command, [user], "1s", null, fixture.entry)
             : fixture.component.moderation_issue_handler(command, user, "1s", null, fixture.entry);
-    return { ...fixture, insert, reply, issue };
+    return { ...fixture, insert, reply, notify_user, issue };
 }
 
 describe("rolepersist permission ceiling", () => {
@@ -237,10 +237,10 @@ describe("rolepersist permission ceiling", () => {
             "❌ ***Cannot persist roles with permissions beyond the everyone role***",
         );
         expect(fixture.critical_error).not.toHaveBeenCalled();
+        expect(fixture.notify_user).not.toHaveBeenCalled();
         expect(fixture.member.roles.add).not.toHaveBeenCalled();
         expect(fixture.insert).not.toHaveBeenCalled();
     });
-
     it.each([false, true])("still reports unexpected Discord failures (multi=%s)", async multi => {
         const fixture = setup_command();
         fixture.role.permissions = new Discord.PermissionsBitField();
