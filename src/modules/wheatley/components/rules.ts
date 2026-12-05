@@ -7,6 +7,8 @@ import { embeds_match } from "../../../utils/discord.js";
 import { channel_map } from "../../../channel-map.js";
 import { wheatley_channels } from "../channels.js";
 
+export const RULES_ARTICLE = "rules.md";
+
 type rules_state = {
     id: "rules";
     message_id: string | null;
@@ -49,7 +51,7 @@ export default class RulesMessage extends BotComponent {
     }
 
     get_rules() {
-        const rules_article = unwrap(this.wiki.articles["rules.md"]);
+        const rules_article = unwrap(this.wiki.articles[RULES_ARTICLE]);
         const embed = this.wiki.build_article_embed(rules_article);
         return embed;
     }
