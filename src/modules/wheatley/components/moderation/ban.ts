@@ -21,6 +21,10 @@ export default class Ban extends ModerationComponent {
         return "ban" as const;
     }
 
+    override get requires_early_notify() {
+        return true;
+    }
+
     get past_participle() {
         return "banned";
     }
