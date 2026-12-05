@@ -102,14 +102,14 @@ export default class SkillRoleSuggestion extends BotComponent {
             ephemeral: true,
             content: "Processing...",
         });
-        const target_member =
+        const [target_member, target_user_id] =
             interaction instanceof Discord.UserContextMenuCommandInteraction
-                ? interaction.targetMember
-                : interaction.targetMessage.member;
+                ? [interaction.targetMember, interaction.targetId]
+                : [interaction.targetMessage.member, interaction.targetMessage.author.id];
         const member =
             target_member instanceof Discord.GuildMember
                 ? target_member
-                : await this.wheatley.guild.members.fetch(interaction.targetId);
+                : await this.wheatley.guild.members.fetch(target_user_id);
         const suggester =
             interaction.member instanceof Discord.GuildMember
                 ? interaction.member
