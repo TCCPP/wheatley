@@ -10,6 +10,7 @@ import { Wheatley } from "../../../wheatley.js";
 import { EarlyReplyMode, TextBasedCommandBuilder } from "../../../command-abstractions/text-based-command-builder.js";
 import { TextBasedCommand } from "../../../command-abstractions/text-based-command.js";
 import { unwrap } from "../../../utils/misc.js";
+import { send_long_message_markdown_aware } from "../../../utils/discord.js";
 import { ModalInteractionBuilder, BotModal, BotModalSubmitInteraction } from "../../../command-abstractions/modal.js";
 
 export default class Echo extends BotComponent {
@@ -73,7 +74,7 @@ export default class Echo extends BotComponent {
         await interaction.deferReply({ ephemeral: true });
         const channel = unwrap(interaction.channel);
         assert(channel.isTextBased() && !(channel instanceof Discord.PartialGroupDMChannel));
-        await channel.send(message);
+        await send_long_message_markdown_aware(channel, message);
         await interaction.editReply({
             content: "Done",
             components: [],
