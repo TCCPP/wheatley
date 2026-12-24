@@ -71,6 +71,10 @@ const image_regex = /!\[[^\]]*]\(([^)]*)\)/;
 const reference_definition_regex = /\s*\[([^\]]*)]: (.+)/;
 const reference_link_regex = /\[([^\]]*)]\[([^\]]*)]/g;
 
+const starts_with_why = (title: string) => /^why\b/i.test(title.trimStart());
+const starts_with_what = (title: string) => /^what\b/i.test(title.trimStart());
+const is_wiki_title = (title: string) => !starts_with_why(title) && !starts_with_what(title);
+
 export const WIKI_ARTICLES_PATH = "wiki/bot-articles";
 
 type substitution_fun = (str: string) => string;
@@ -427,41 +431,14 @@ export default class Wiki extends BotComponent {
                 .replaceAll(match_channel, match => channel_name_map.get(match)!);
         };
 
-        commands.add(
-            new TextBasedCommandBuilder(["wiki", "howto"], EarlyReplyMode.none)
-                .set_category("Wiki Articles")
-                .set_description(["Retrieve wiki articles", "Retrieve wiki articles (alternatively /wiki)"])
-                .add_string_option({
-                    title: "query",
-                    description: "Query",
-                    required: true,
-                    autocomplete: query => {
-                        if (!this.wiki_search_index) {
-                            return [];
-                        }
-                        if (query.trim() === "") {
-                            return Object.values(this.articles)
-                                .map(article => article.title)
-                                .sort(alphabetical_compare)
-                                .slice(0, 25)
-                                .map(title => ({ name: title, value: title }));
-                        }
-                        const results = this.wiki_search_index.search_get_top_5(query);
-                        return results.slice(0, 25).map(entry => ({ name: entry.title, value: entry.title }));
-                    },
-                })
-                .add_user_option({
-                    title: "user",
-                    description: "ping the requested user in the bot reply",
-                    required: false,
-                })
-                .add_boolean_option({
-                    title: "private",
-                    description: "Send this message only to you when possible, or in the channel otherwise",
-                    required: false,
-                })
-                .set_handler(this.wiki.bind(this)),
+        this.add_wiki_command(
+            commands,
+            ["wiki", "howto"],
+            ["Retrieve wiki articles", "Retrieve wiki articles (alternatively /wiki)"],
+            is_wiki_title,
         );
+        this.add_wiki_command(commands, "why", "Retrieve 'Why' wiki articles", starts_with_why);
+        this.add_wiki_command(commands, "what", "Retrieve 'What' wiki articles", starts_with_what);
 
         commands.add(
             new TextBasedCommandBuilder(["wiki-preview", "wp"], EarlyReplyMode.none)
@@ -635,15 +612,75 @@ export default class Wiki extends BotComponent {
         }
     }
 
+    private add_wiki_command(
+        commands: CommandSetBuilder,
+        names: string | [string, string, ...string[]],
+        descriptions: string | [string, string, ...string[]],
+        title_filter: (title: string) => boolean,
+    ) {
+        commands.add(
+            new TextBasedCommandBuilder(names, EarlyReplyMode.none)
+                .set_category("Wiki Articles")
+                .set_description(descriptions)
+                .add_string_option({
+                    title: "query",
+                    description: "Query",
+                    required: true,
+                    autocomplete: query => {
+                        if (!this.wiki_search_index) {
+                            return [];
+                        }
+                        if (query.trim() === "") {
+                            return Object.values(this.articles)
+                                .map(article => article.title)
+                                .filter(title_filter)
+                                .sort(alphabetical_compare)
+                                .slice(0, 25)
+                                .map(title => ({ name: title, value: title }));
+                        }
+                        const results = this.wiki_search_index.search_get_top_5(query);
+                        return results
+                            .filter(entry => title_filter(entry.title))
+                            .slice(0, 25)
+                            .map(entry => ({ name: entry.title, value: entry.title }));
+                    },
+                })
+                .add_user_option({
+                    title: "user",
+                    description: "ping the requested user in the bot reply",
+                    required: false,
+                })
+                .add_boolean_option({
+                    title: "private",
+                    description: "Send this message only to you when possible, or in the channel otherwise",
+                    required: false,
+                })
+                .set_handler((command, query, user, ephemeral) =>
+                    this.wiki_filtered(command, query, user, ephemeral, title_filter),
+                ),
+        );
+    }
+
     async wiki(command: TextBasedCommand, query: string, user: Discord.User | null, ephemeral: boolean | null) {
+        await this.wiki_filtered(command, query, user, ephemeral, is_wiki_title);
+    }
+
+    private async wiki_filtered(
+        command: TextBasedCommand,
+        query: string,
+        user: Discord.User | null,
+        ephemeral: boolean | null,
+        title_filter: (title: string) => boolean,
+    ) {
         assert(this.wiki_search_index, "Wiki search index not initialized");
         const { result, suggestions } = await this.wiki_search_index.search_with_suggestions(query);
-        if (result) {
+        if (result && title_filter(result.article.title)) {
             await this.send_wiki_article(result.article, command, user, !!ephemeral);
         } else {
             let error_message = "Couldn't find article";
-            if (suggestions.length > 0) {
-                const suggestion_titles = suggestions.map(s => s.title).join(", ");
+            const allowed_suggestions = suggestions.filter(s => title_filter(s.title));
+            if (allowed_suggestions.length > 0) {
+                const suggestion_titles = allowed_suggestions.map(s => s.title).join(", ");
                 error_message += `\n\nDid you mean: ${suggestion_titles}?`;
             }
             await command.reply(error_message, true, true);
